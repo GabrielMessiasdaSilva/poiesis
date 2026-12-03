@@ -1,34 +1,26 @@
-
-# Etapa 1: Build nativo com GraalVM
-FROM ghcr.io/graalvm/native-image-community:21 AS build
-
-# Garante permissão para instalar pacotes
-USER root
+# Build da aplicação Spring Boot em JVM (sem compilação nativa GraalVM)
+FROM maven:3.9.9-eclipse-temurin-21 AS build
 
 WORKDIR /workspace
 
-# Instala somente o Maven e os certificados
-RUN microdnf install -y maven ca-certificates \
-    && microdnf clean all
-
-# Copia os arquivos do projeto
-COPY pom.xml ./
+COPY pom.xml ./pom.xml
 COPY domain/pom.xml ./domain/pom.xml
 COPY spring/pom.xml ./spring/pom.xml
 
 COPY domain/src ./domain/src
 COPY spring/src ./spring/src
 
-# Compila a aplicação como executável nativo
-RUN mvn -B -pl spring -am native:compile -DskipTests
+RUN mvn -B -pl spring -am -DskipTests package
 
-# Etapa 2: Imagem final
-FROM debian:bookworm-slim
+# Runtime leve com Java 21
+FROM eclipse-temurin:21-jre
 
 WORKDIR /app
 
-COPY --from=build /workspace/spring/target/login-spring /app/app
+COPY --from=build /workspace/spring/target/*.jar /app/app.jar
 
 EXPOSE 8081
 
-ENTRYPOINT ["/app/app"]
+USER 10001
+
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]
